@@ -1,0 +1,4 @@
+[project]
+name = "nudec"
+version = "0.1.0"
+description = "Bomb ratio checks for archives (python, single file, no dependencies)"
