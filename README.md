@@ -1,99 +1,105 @@
-# nudec
+# wetul
 
-nudec exists because bomb ratio on archives kept going wrong in our scripts.
+YAML boolean spelling checker: wetul is a compact command line tool in TypeScript that repairs truth value quirks, and its output is meant to live in version control where changes show up cleanly.
 
-Bomb ratio checks for archives (python, single file, no dependencies)
+wetul tidies true and false values inside YAML files and is coded in TypeScript.
 
-## Documentation
 
-- [Usage](./USAGE.md)
-- [Design](./DESIGN.md)
-- [Releases](https://github.com/tahuq/nudec/releases)
-- [Wiki](https://github.com/tahuq/nudec/wiki)
+## Reading material
 
-## Setup
+- USAGE.md covers each command, switch and status value
+- DESIGN.md records what is in scope and why reports look the way they do
+- FAQ.md answers typical queries on mending booleans
+- CHANGELOG.md tracks how releases differ
+- EXAMPLES.md pairs input files with the resulting reports
+- releases plus wiki pages, both under the gomyx/wetul project
 
-```sh
-pip install git+https://github.com/tahuq/nudec
-```
-
-Zero dependencies; requires Python 3.10 or newer.
-
-## Quick start
+## Installation
 
 ```sh
-python -m nudec sample.zip
+npm i -g gomyx/wetul
 ```
 
-From code:
+Everything sits in one source file with no third party packages. You need Node at version 20 or later.
 
-```python
-from main import run
+## Invocation
 
-code = run(["--json", "sample.zip"])
-raise SystemExit(code)
+```sh
+npx --yes wetul config.yml
 ```
 
-Returns 0 if nothing was found, 1 if any check failed, 2 if the input could not be read.
+Embedding it in other code looks like this:
 
-## Command-line options
+```ts
+import * as wetul from "wetul";
 
-| Option | Effect |
+const status = wetul.run(["config.yml", "--format", "ndjson"]);
+process.exit(status);
+```
+
+The process reports 0 for a tidy file, 1 when problems turn up, and 2 for input it cannot open.
+
+## Command switches
+
+| Option | Behaviour |
 |---|---|
-| `--first N` | check only the first N entrys |
-| `--stop` | halt after the first failing check |
-| `--json` | emit a JSON array of findings |
-| `--from-stdin` | take input on standard input |
-| `--no-output` | only the exit status matters |
+| `-` | take the document from standard input |
+| `--limit N` | look at no more than N YAML documents |
+| `--fail-fast` | halt once the earliest problem is seen |
+| `--silent` | mute all printing so only the status matters |
 
-## The problem
+## Reasons for it
 
-Edge cases drive this project. Example one: a small archive can expand to a huge size (decompression bombs). Example two: ZIP file names have no fixed encoding unless the UTF-8 flag is set.
+A bit of history first. The `<<` merge syntax comes from version 1.1, and certain 1.2 loaders simply ignore it. Besides that, one file may carry multiple streams with `---` between them.
 
-## Checks
+## Problems it reports
 
-- Timestamps in zip have two-second resolution and no time zone.
-- Entries with ../ in the name can write outside the target directory (zip slip).
-- The central directory at the end of a zip is the authoritative index.
+- Indentation has to use spaces because tab characters are forbidden there.
+- Nested alias references may blow up exponentially, the attack known as billion laughs.
+- Base eight numbers and true or false words are read one way by version 1.1 of the language and another way by its successor 1.2.
 
-## Common questions
+## Common queries
 
-**Why not a full framework?**
-This is meant to be dropped into a script without adding a dependency tree.
+**Are my source files ever rewritten?**
+Never. Passing `--write` produces a second file, so what you started with survives untouched.
 
-**Same input, same output?**
-Yes, byte for byte.
+**Is report order repeatable?**
+Entries appear according to location first, with rule names breaking ties.
 
-**Large inputs?**
-It reads entrys incrementally, so memory use stays low.
+**What size of input can it take?**
+It walks through one document at a time, which means your disk is the ceiling and RAM is not.
+
+**Why is it just a lone file?**
+That way a project can copy it in and someone can audit it within minutes.
 
 
-## Reporting issues
+## Contributing
 
-Pull requests should add a test that fails before the fix.
+Reports that include a very small YAML snippet showing the fault jump the queue.
 
-## Reference
+## Background on the format
 
-A small archive can expand to a huge size (decompression bombs). ZIP file names have no fixed encoding unless the UTF-8 flag is set. Timestamps in zip have two-second resolution and no time zone. Entries with ../ in the name can write outside the target directory (zip slip). The central directory at the end of a zip is the authoritative index. Tar stores Unix permissions and owners that zip usually does not.
+Merging through `<<` belongs to the older 1.1 rules, so some newer loaders discard it. Separator lines made of `---` let a single file contain a series of documents. Only spaces may indent a block; a tab is rejected. Anchors referenced by aliases that reference further aliases can grow without practical bound. Older and newer specifications part ways over octal notation and over which words mean true or false. Under 1.1 the bare words NO, off and y turn into booleans, famously mangling the country code for Norway.
 
-## Example run
+## What the report looks like
 
 ```
-[FIXABLE] nudec entry=1 a small archive can expand to a huge size (decompression bom
-[WARN] nudec entry=2 ZIP file names have no fixed encoding unless the UTF-8 flag 
-[FIXABLE] nudec entry=3 timestamps in zip have two-second resolution and no time zon
-[WARN] nudec entry=4 entries with ../ in the name can write outside the target di
-[WARN] nudec entry=5 the central directory at the end of a zip is the authoritati
+fyi: entry 1 of the stream | merging through `<<` belongs to the older 1.1 rules, so some newer loaders discard it
+fine: entry 2 of the stream | separator lines made of `---` let a single file contain a series of documents
+mend: entry 3 of the stream | only spaces may indent a block; a tab is rejected
+mend: entry 4 of the stream | anchors referenced by aliases that reference further aliases can grow without practical bound
+fyi: entry 5 of the stream | older and newer specifications part ways over octal notation and over which words mean true or false
+fine: entry 6 of the stream | under 1.1 the bare words NO, off and y turn into booleans, famously mangling the country code for Norway
 ```
 
-## How it is tested
+## Verification
 
-Tests run every check against small inputs and compare the result with a golden file. Regressions get a new golden file.
+For every rule there is a sample document and the exact report expected from it, checked by direct comparison. Each repaired bug contributes one more sample.
 
-## Principles
+## Design decisions
 
-Stable ordering of results. Unclear input is flagged rather than interpreted. Everything is a command-line option.
+If something could mean two things, you are told about it and nothing is assumed. Checks are tight out of the box and switches relax them. Running twice gives the same lines in the same sequence.
 
-## Releases
+## Release notes
 
-- 0.1.0 published as a GitHub release.
+- Version v0.1.0 was the opening tag.
